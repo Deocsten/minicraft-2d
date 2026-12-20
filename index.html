@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>MiniCraft 2D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0d0f14; font-family: "Courier New", ui-monospace, monospace; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas#game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: crosshair; }
+  #hud { position: fixed; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; pointer-events: none; }
+  #hotbar { display: flex; gap: 3px; background: rgba(0,0,0,.55); padding: 4px; border: 2px solid #222; pointer-events: auto; }
+  .slot { width: 46px; height: 46px; background: #8b8b8b55; border: 2px solid #555; position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .slot.sel { border-color: #fff; box-shadow: 0 0 0 2px #000 inset; }
+  .slot canvas { width: 30px; height: 30px; image-rendering: pixelated; }
+  .slot .n { position: absolute; right: 3px; bottom: 1px; font-size: 13px; font-weight: bold; text-shadow: 2px 2px 0 #000; }
+  .slot .k { position: absolute; left: 3px; top: 1px; font-size: 10px; color: #ddd; text-shadow: 1px 1px 0 #000; }
+  #top { position: fixed; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; font-size: 13px; text-shadow: 2px 2px 0 #000; }
+  #hearts { font-size: 18px; letter-spacing: 1px; color: #e33; }
+  #btns { display: flex; gap: 6px; pointer-events: auto; }
+  .ui-btn { background: rgba(0,0,0,.55); border: 2px solid #777; color: #fff; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .ui-btn:active { background: #444; }
+  #touch { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.touch #touch { display: block; }
+  .tbtn { position: absolute; width: 64px; height: 64px; background: rgba(255,255,255,.14); border: 2px solid rgba(255,255,255,.35); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 26px; pointer-events: auto; color: #fff; }
+  .tbtn.on { background: rgba(255,255,255,.35); }
+  #tLeft { left: 14px; bottom: 80px; } #tRight { left: 90px; bottom: 80px; } #tJump { right: 14px; bottom: 80px; }
+  #tMode { right: 90px; bottom: 80px; font-size: 14px; width: 78px; }
+  body.touch #hud { bottom: 6px; }
+  body.touch .slot { width: 38px; height: 38px; } body.touch .slot canvas { width: 24px; height: 24px; } body.touch .slot .k { display: none; }
+  #overlay { position: fixed; inset: 0; background: rgba(10,12,18,.82); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  #overlay.hide { display: none; }
+  .panel { background: #2b2b2b; border: 3px solid #000; box-shadow: inset 0 0 0 3px #555; padding: 26px 28px; max-width: 440px; width: 92%; text-align: center; }
+  .panel h1 { font-size: 34px; letter-spacing: 2px; color: #7ec850; text-shadow: 3px 3px 0 #1d3b10; margin-bottom: 6px; }
+  .panel p { font-size: 13px; color: #ccc; line-height: 1.6; margin: 10px 0; text-align: left; }
+  .panel .row { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  .mc-btn { background: #6f6f6f; border: 2px solid #000; box-shadow: inset -2px -3px 0 #3d3d3d, inset 2px 2px 0 #a5a5a5; color: #fff; font: inherit; font-size: 15px; padding: 10px 18px; cursor: pointer; text-shadow: 2px 2px 0 #333; min-width: 150px; }
+  .mc-btn:hover { background: #7f8fbf; }
+  kbd { background: #111; border: 1px solid #666; padding: 0 4px; }
+  #toast { position: fixed; top: 44px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.7); padding: 6px 12px; font-size: 13px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="top">
+  <div>
+    <div id="hearts"></div>
+    <div id="info"></div>
+  </div>
+  <div id="btns">
+    <button class="ui-btn" id="saveBtn">Lưu</button>
+    <button class="ui-btn" id="menuBtn">Menu</button>
+  </div>
+</div>
+<div id="toast"></div>
+
+<div id="hud"><div id="hotbar"></div></div>
+
+<div id="touch">
+  <div class="tbtn" id="tLeft">◀</div>
+  <div class="tbtn" id="tRight">▶</div>
+  <div class="tbtn" id="tMode">⛏ Đào</div>
+  <div class="tbtn" id="tJump">▲</div>
+</div>
+
+<div id="overlay">
+  <div class="panel">
+    <h1>MiniCraft 2D</h1>
+    <div style="font-size:12px;color:#aaa">Thế giới khối vuông, phiên bản 2D</div>
+    <p>
+      <b>Máy tính:</b> <kbd>A</kbd>/<kbd>D</kbd> di chuyển, <kbd>W</kbd>/<kbd>Space</kbd> nhảy.
+      Giữ <b>chuột trái</b> để đào, <b>chuột phải</b> để đặt khối. <kbd>1</kbd>–<kbd>9</kbd> hoặc lăn chuột để chọn khối.<br>
+      <b>Điện thoại:</b> dùng nút ◀ ▶ ▲, bấm nút giữa để đổi Đào/Đặt, chạm giữ vào khối để thao tác.<br>
+      Ban đêm zombie xuất hiện. Đặt <b>đuốc</b> để soi sáng hang.
+    </p>
+    <div class="row">
+      <button class="mc-btn" id="playBtn">Chơi tiếp</button>
+      <button class="mc-btn" id="newBtn">Thế giới mới</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ================== CONFIG ==================
+const TILE = 32;
+const W = 400, H = 128;          // world size in tiles
+const SEA = 62;
+const GRAV = 38, JUMP = 13.2, SPEED = 5.2;
+const REACH = 5.5;
+const DAY_LEN = 240;             // seconds per full day
+
+const B = { AIR:0, GRASS:1, DIRT:2, STONE:3, WOOD:4, LEAVES:5, SAND:6, PLANK:7, COBBLE:8, COAL:9, IRON:10, GOLD:11, DIAMOND:12, BEDROCK:13, WATER:14, GLASS:15, BRICK:16, TORCH:17, SNOW:18 };
+const INFO = {
+  [B.GRASS]:  { name:'Cỏ',        hard:.6, drop:B.DIRT },
+  [B.DIRT]:   { name:'Đất',       hard:.5 },
+  [B.STONE]:  { name:'Đá',        hard:1.4, drop:B.COBBLE },
+  [B.WOOD]:   { name:'Gỗ',        hard:1.0, bg:true },
+  [B.LEAVES]: { name:'Lá',        hard:.25, bg:true, transparent:true },
+  [B.SAND]:   { name:'Cát',       hard:.5, fall:true },
+  [B.PLANK]:  { name:'Ván gỗ',    hard:.9 },
+  [B.COBBLE]: { name:'Đá cuội',   hard:1.5 },
+  [B.COAL]:   { name:'Than',      hard:1.8 },
+  [B.IRON]:   { name:'Sắt',       hard:2.2 },
+  [B.GOLD]:   { name:'Vàng',      hard:2.4 },
+  [B.DIAMOND]:{ name:'Kim cương', hard:3.0 },
+  [B.BEDROCK]:{ name:'Đá gốc',    hard:Infinity },
+  [B.WATER]:  { name:'Nước',      hard:Infinity, liquid:true, transparent:true },
+  [B.GLASS]:  { name:'Kính',      hard:.3, transparent:true },
+  [B.BRICK]:  { name:'Gạch',      hard:1.6 },
+  [B.TORCH]:  { name:'Đuốc',      hard:.05, bg:true, transparent:true, light:12 },
+  [B.SNOW]:   { name:'Tuyết',     hard:.4 },
+};
+const solid = t => t !== B.AIR && !INFO[t].bg && !INFO[t].liquid;
+
+// ================== RNG / NOISE ==================
+function mulberry(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function makeNoise1D(rand){ const p=[]; for(let i=0;i<512;i++)p.push(rand()); return x=>{ const i=Math.floor(x), f=x-i, u=f*f*(3-2*f); return p[i&511]*(1-u)+p[(i+1)&511]*u; }; }
+function makeNoise2D(rand){
+  const perm=[...Array(256).keys()]; for(let i=255;i>0;i--){const j=Math.floor(rand()*(i+1));[perm[i],perm[j]]=[perm[j],perm[i]];}
+  const P=perm.concat(perm); const g=(h,x,y)=>((h&1)?x:-x)+((h&2)?y:-y);
+  return (x,y)=>{ const X=Math.floor(x)&255,Y=Math.floor(y)&255; x-=Math.floor(x); y-=Math.floor(y);
+    const u=x*x*(3-2*x), v=y*y*(3-2*y); const a=P[X]+Y,b=P[X+1]+Y;
+    const l1=g(P[a],x,y)*(1-u)+g(P[b],x-1,y)*u, l2=g(P[a+1],x,y-1)*(1-u)+g(P[b+1],x-1,y-1)*u;
+    return (l1*(1-v)+l2*v); };
+}
+
+// ================== TEXTURES ==================
+const tex = {};
+function makeTex(t){
+  const c=document.createElement('canvas'); c.width=c.height=16; const g=c.getContext('2d');
+  const r=mulberry(t*977+13);
+  const px=(x,y,col)=>{g.fillStyle=col;g.fillRect(x,y,1,1);};
+  const fillNoise=(base,vary)=>{ for(let y=0;y<16;y++)for(let x=0;x<16;x++){ const k=(r()-.5)*vary; px(x,y,shade(base,k)); } };
+  switch(t){
+    case B.DIRT: fillNoise('#866043',40); break;
+    case B.GRASS: fillNoise('#866043',40); for(let x=0;x<16;x++){ const d=3+Math.floor(r()*3); for(let y=0;y<d;y++) px(x,y,shade('#5d9b38',(r()-.5)*40)); } break;
+    case B.STONE: fillNoise('#7d7d7d',30); for(let i=0;i<6;i++){px(Math.floor(r()*15),Math.floor(r()*15),'#5f5f5f');} break;
+    case B.COBBLE: fillNoise('#6e6e6e',50); g.strokeStyle='#4a4a4a'; for(let i=0;i<5;i++){g.strokeRect(Math.floor(r()*12)+.5,Math.floor(r()*12)+.5,3+Math.floor(r()*4),3+Math.floor(r()*3));} break;
+    case B.WOOD: for(let y=0;y<16;y++)for(let x=0;x<16;x++){ const ring=(x%5===0)?-35:0; px(x,y,shade('#6b5233',ring+(r()-.5)*25)); } break;
+    case B.LEAVES: for(let y=0;y<16;y++)for(let x=0;x<16;x++){ if(r()<.12) continue; px(x,y,shade('#3f7f2a',(r()-.5)*60)); } break;
+    case B.SAND: fillNoise('#dbcf8e',25); break;
+    case B.SNOW: fillNoise('#f2f6fa',14); break;
+    case B.PLANK: for(let y=0;y<16;y++)for(let x=0;x<16;x++){ const line=(y%4===3)?-40:0; const seam=((y>>2)%2? x===4: x===11)?-30:0; px(x,y,shade('#b08a52',line+seam+(r()-.5)*18)); } break;
+    case B.BRICK: for(let y=0;y<16;y++)for(let x=0;x<16;x++){ const mort=(y%4===3)||(((y>>2)%2)?x%8===3:x%8===7); px(x,y,mort?'#b9b1a6':shade('#9a4a36',(r()-.5)*30)); } break;
+    case B.BEDROCK: fillNoise('#3a3a3a',70); break;
+    case B.GLASS: g.fillStyle='rgba(200,235,255,.18)'; g.fillRect(0,0,16,16); g.strokeStyle='#dff3ff'; g.strokeRect(.5,.5,15,15); px(3,3,'#fff');px(4,4,'#fff');px(5,5,'#fff');px(10,9,'#fff'); break;
+    case B.WATER: g.fillStyle='rgba(40,90,220,.62)'; g.fillRect(0,0,16,16); for(let i=0;i<10;i++){g.fillStyle='rgba(120,170,255,.35)'; g.fillRect(Math.floor(r()*14),Math.floor(r()*16),3,1);} break;
+    case B.TORCH: g.fillStyle='#6b4a2b'; g.fillRect(7,6,2,10); g.fillStyle='#ffd54a'; g.fillRect(6,3,4,4); g.fillStyle='#ff8a1f'; g.fillRect(7,4,2,2); break;
+    default: { // ores
+      fillNoise('#7d7d7d',30);
+      const col={[B.COAL]:'#202020',[B.IRON]:'#d8af93',[B.GOLD]:'#fbe34a',[B.DIAMOND]:'#5decf5'}[t];
+      for(let i=0;i<6;i++){ const x=1+Math.floor(r()*12), y=1+Math.floor(r()*12); g.fillStyle=col; g.fillRect(x,y,2,2); g.fillStyle=shade(col,40); g.fillRect(x,y,1,1); }
+    }
+  }
+  return c;
+}
+function shade(hex,amt){ const n=parseInt(hex.slice(1),16); let r=(n>>16)+amt,g=((n>>8)&255)+amt,b=(n&255)+amt; r=Math.max(0,Math.min(255,r|0));g=Math.max(0,Math.min(255,g|0));b=Math.max(0,Math.min(255,b|0)); return `rgb(${r},${g},${b})`; }
+for(const k in INFO) tex[k]=makeTex(+k);
+const crackTex=[];
+for(let s=0;s<6;s++){ const c=document.createElement('canvas'); c.width=c.height=16; const g=c.getContext('2d'); const r=mulberry(s*31+7); g.fillStyle='rgba(0,0,0,.6)';
+  for(let i=0;i<(s+1)*7;i++){ g.fillRect(Math.floor(r()*16),Math.floor(r()*16),1+Math.floor(r()*2),1);} crackTex.push(c); }
+
+// ================== WORLD ==================
+let world, bgWorld, seed, light;
+const idx=(x,y)=>y*W+x;
+const get=(x,y)=> (x<0||x>=W||y<0) ? B.BEDROCK : (y>=H ? B.BEDROCK : world[idx(x,y)]);
+const set=(x,y,t)=>{ if(x<0||x>=W||y<0||y>=H) return; world[idx(x,y)]=t; lightDirty=true; };
+
+function generate(s){
+  seed=s; const rand=mulberry(s); const n1=makeNoise1D(rand), n2=makeNoise2D(rand), n3=makeNoise2D(rand);
+  world=new Uint8Array(W*H); bgWorld=new Uint8Array(W*H);
+  const heights=[];
+  for(let x=0;x<W;x++){
+    const h=Math.floor(SEA-6 + n1(x/40)*18 + n1(x/12+100)*6 - 9);
+    heights.push(h);
+    const biome = n1(x/70+300);
+    for(let y=0;y<H;y++){
+      let t=B.AIR;
+      if(y>=H-1 || (y>=H-4 && rand()<.5)) t=B.BEDROCK;
+      else if(y>h){
+        const depth=y-h;
+        if(depth<4) t = (biome<.3 && h>SEA-12)? B.SAND : B.DIRT;
+        else t=B.STONE;
+        if(t===B.STONE){
+          const o=rand();
+          if(o<.012) t=B.COAL; else if(y>SEA+8 && o<.02) t=B.IRON; else if(y>SEA+30 && o<.024) t=B.GOLD; else if(y>SEA+45 && o<.027) t=B.DIAMOND;
+        }
+        // caves
+        if(depth>5 && y<H-4){ const c=n2(x/18,y/12)+n3(x/40,y/40)*.5; if(Math.abs(c)<.09) t=B.AIR; }
+        bgWorld[idx(x,y)] = depth<4 ? B.DIRT : B.STONE;
+      } else if(y===h){
+        t = (biome<.3 && h>SEA-12)? B.SAND : (h<SEA-22 ? B.SNOW : B.GRASS);
+        bgWorld[idx(x,y)]=B.DIRT;
+      }
+      world[idx(x,y)]=t;
+    }
+  }
+  // water in low places
+  const waterLevel=SEA-8;
+  for(let x=0;x<W;x++) for(let y=waterLevel;y<=heights[x];y++){ if(world[idx(x,y)]===B.AIR) world[idx(x,y)]=B.WATER; if(world[idx(x,heights[x])]===B.GRASS && heights[x]>=waterLevel) world[idx(x,heights[x])]=B.SAND; }
+  // trees
+  for(let x=3;x<W-3;x++){
+    const h=heights[x]; if(world[idx(x,h)]!==B.GRASS) continue;
+    if(rand()<.09){
+      const th=4+Math.floor(rand()*3);
+      for(let i=1;i<=th;i++) world[idx(x,h-i)]=B.WOOD;
+      for(let dy=-2;dy<=1;dy++) for(let dx=-2;dx<=2;dx++){
+        if(Math.abs(dx)===2&&(dy===-2||dy===1)) continue;
+        const yy=h-th+dy, xx=x+dx; if(world[idx(xx,yy)]===B.AIR) world[idx(xx,yy)]=B.LEAVES;
+      }
+      x+=3;
+    }
+  }
+  return heights;
+}
+
+// ================== LIGHTING ==================
+let lightDirty=true;
+let blockLight;
+function flood(arr,q){
+  while(q.length){
+    const i=q.pop(); const l=arr[i]; if(l<=1) continue; const x=i%W, y=(i/W)|0;
+    const nb=[[x+1,y],[x-1,y],[x,y+1],[x,y-1]];
+    for(const [nx,ny] of nb){ if(nx<0||nx>=W||ny<0||ny>=H) continue; const j=idx(nx,ny);
+      const nl=l-(solid(world[j])?3:1); if(nl>arr[j]){ arr[j]=nl; q.push(j);} }
+  }
+}
+function computeLight(){
+  light=new Uint8Array(W*H); blockLight=new Uint8Array(W*H);
+  const q=[], q2=[];
+  for(let x=0;x<W;x++){
+    let sky=15;
+    for(let y=0;y<H;y++){
+      const t=world[idx(x,y)];
+      if(solid(t)) sky=0; else if(t===B.LEAVES||t===B.WATER) sky=Math.max(0,sky-2);
+      if(sky>0){ light[idx(x,y)]=sky; q.push(idx(x,y)); }
+      if(t===B.TORCH){ blockLight[idx(x,y)]=14; q2.push(idx(x,y)); }
+    }
+  }
+  flood(light,q); flood(blockLight,q2);
+  lightDirty=false;
+}
+
+// ================== PLAYER / ENTITIES ==================
+const player={x:0,y:0,vx:0,vy:0,w:.7,h:1.75,onGround:false,face:1,hp:20,inv:0,walk:0, fallStart:null};
+let mobs=[], particles=[], drops=[];
+const inventory={}; // type -> count
+const hotbarTypes=[B.DIRT,B.COBBLE,B.PLANK,B.WOOD,B.GLASS,B.BRICK,B.TORCH,B.SAND,B.STONE];
+let selected=0;
+
+function collide(e, axis){
+  const x0=Math.floor(e.x-e.w/2), x1=Math.floor(e.x+e.w/2-1e-4), y0=Math.floor(e.y-e.h), y1=Math.floor(e.y-1e-4);
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+    if(!solid(get(x,y))) continue;
+    if(axis==='x'){ if(e.vx>0) e.x=x-e.w/2; else if(e.vx<0) e.x=x+1+e.w/2; e.vx=0; return true; }
+    else { if(e.vy>0){ e.y=y; e.onGround=true; } else if(e.vy<0){ e.y=y+1+e.h; } e.vy=0; return true; }
+  }
+  return false;
+}
+function inWater(e){ return get(Math.floor(e.x),Math.floor(e.y-.5))===B.WATER; }
+function physics(e,dt){
+  const wet=inWater(e);
+  e.vy+= (wet? GRAV*.25 : GRAV)*dt; if(wet) e.vy=Math.min(e.vy,3); e.vy=Math.min(e.vy,30);
+  e.x+=e.vx*dt; collide(e,'x');
+  e.onGround=false; e.y+=e.vy*dt; collide(e,'y');
+  e.x=Math.max(1,Math.min(W-1,e.x));
+}
+
+// ================== INPUT ==================
+const keys={}; const mouse={x:0,y:0,left:false,right:false};
+let touchMode='mine'; let touchHold=null;
+const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints>0;
+if(isTouch) document.body.classList.add('touch');
+
+addEventListener('keydown',e=>{ keys[e.code]=true; if(e.code.startsWith('Digit')){ const n=+e.code.slice(5); if(n>=1&&n<=9){selected=n-1;renderHotbar();} } if(e.code==='Escape') toggleMenu(); if(['Space','ArrowUp','ArrowDown'].includes(e.code)) e.preventDefault(); });
+addEventListener('keyup',e=>{ keys[e.code]=false; });
+const cv=document.getElementById('game'), ctx=cv.getContext('2d');
+cv.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;});
+cv.addEventListener('mousedown',e=>{ mouse.x=e.clientX;mouse.y=e.clientY; if(e.button===0) mouse.left=true; if(e.button===2){ mouse.right=true; placeAtCursor(); } });
+addEventListener('mouseup',e=>{ if(e.button===0) mouse.left=false; if(e.button===2) mouse.right=false; });
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('wheel',e=>{ selected=(selected+(e.deltaY>0?1:-1)+9)%9; renderHotbar(); e.preventDefault(); },{passive:false});
+
+// touch on canvas
+cv.addEventListener('touchstart',e=>{ e.preventDefault(); const t=e.changedTouches[0]; mouse.x=t.clientX; mouse.y=t.clientY; touchHold=t.identifier;
+  if(touchMode==='mine') mouse.left=true; else placeAtCursor(); },{passive:false});
+cv.addEventListener('touchmove',e=>{ e.preventDefault(); for(const t of e.changedTouches) if(t.identifier===touchHold){ mouse.x=t.clientX; mouse.y=t.clientY; } },{passive:false});
+cv.addEventListener('touchend',e=>{ for(const t of e.changedTouches) if(t.identifier===touchHold){ mouse.left=false; touchHold=null; } });
+function bindHold(id,code){ const el=document.getElementById(id);
+  const on=e=>{e.preventDefault(); keys[code]=true; el.classList.add('on');}, off=e=>{e.preventDefault(); keys[code]=false; el.classList.remove('on');};
+  el.addEventListener('touchstart',on,{passive:false}); el.addEventListener('touchend',off,{passive:false}); el.addEventListener('touchcancel',off,{passive:false}); }
+bindHold('tLeft','KeyA'); bindHold('tRight','KeyD'); bindHold('tJump','Space');
+document.getElementById('tMode').addEventListener('touchstart',e=>{ e.preventDefault(); touchMode = touchMode==='mine'?'place':'mine'; e.currentTarget.textContent = touchMode==='mine'?'⛏ Đào':'▣ Đặt'; },{passive:false});
+
+// ================== CAMERA ==================
+let camX=0, camY=0, scale=1;
+function resize(){ const dpr=Math.min(2,devicePixelRatio||1); cv.width=innerWidth*dpr; cv.height=innerHeight*dpr; scale=dpr*(innerWidth<600?0.85:1); ctx.imageSmoothingEnabled=false; }
+addEventListener('resize',resize); resize();
+function screenToTile(sx,sy){ const dpr=cv.width/innerWidth; return { x:(sx*dpr/scale+camX)/TILE, y:(sy*dpr/scale+camY)/TILE }; }
+
+// ================== ACTIONS ==================
+let mining={x:-1,y:-1,t:0};
+function cursorTile(){ const p=screenToTile(mouse.x,mouse.y); return {x:Math.floor(p.x),y:Math.floor(p.y),fx:p.x,fy:p.y}; }
+function inReach(tx,ty){ return Math.hypot(tx+.5-player.x, ty+.5-(player.y-player.h/2))<=REACH; }
+function overlapsEntity(tx,ty,e){ return tx+1>e.x-e.w/2 && tx<e.x+e.w/2 && ty+1>e.y-e.h && ty<e.y; }
+function placeAtCursor(){
+  const c=cursorTile(); if(!inReach(c.x,c.y)) return;
+  // attack mob first
+  for(const m of mobs){ if(c.fx>m.x-m.w/2-.2&&c.fx<m.x+m.w/2+.2&&c.fy>m.y-m.h&&c.fy<m.y){ hitMob(m); return; } }
+  const cur=get(c.x,c.y); if(cur!==B.AIR && cur!==B.WATER) return;
+  const t=hotbarTypes[selected]; if(!(inventory[t]>0)) { toast('Hết '+INFO[t].name+' — hãy đào thêm'); return; }
+  if(solid(t) && (overlapsEntity(c.x,c.y,player) || mobs.some(m=>overlapsEntity(c.x,c.y,m)))) return;
+  // need neighbor support
+  const nb=[get(c.x+1,c.y),get(c.x-1,c.y),get(c.x,c.y+1),get(c.x,c.y-1)].some(v=>v!==B.AIR&&v!==B.WATER) || bgWorld[idx(c.x,c.y)];
+  if(!nb) return;
+  set(c.x,c.y,t); inventory[t]--; renderHotbar(); sfx(220,.05,'square');
+}
+function hitMob(m){ m.hp-=5; m.vx=(m.x>player.x?1:-1)*7; m.vy=-6; m.flash=.2; sfx(140,.08,'sawtooth'); if(m.hp<=0){ burst(m.x,m.y-1,'#3c7a3c',14); mobs.splice(mobs.indexOf(m),1); } }
+function updateMining(dt){
+  if(!mouse.left){ mining.t=0; return; }
+  const c=cursorTile();
+  for(const m of mobs){ if(c.fx>m.x-m.w/2-.2&&c.fx<m.x+m.w/2+.2&&c.fy>m.y-m.h&&c.fy<m.y){ if(!m.hitCd||m.hitCd<=0){ hitMob(m); m.hitCd=.35;} return; } }
+  const t=get(c.x,c.y);
+  if(t===B.AIR||t===B.WATER||!inReach(c.x,c.y)){ mining.t=0; return; }
+  if(c.x!==mining.x||c.y!==mining.y){ mining={x:c.x,y:c.y,t:0}; }
+  mining.t+=dt;
+  if(Math.random()<.3) burst(c.x+.5,c.y+.5,avgColor(t),1);
+  if(mining.t>=INFO[t].hard){
+    set(c.x,c.y,B.AIR); const d=INFO[t].drop??t;
+    drops.push({x:c.x+.5,y:c.y+.8,vx:(Math.random()-.5)*2,vy:-4,w:.35,h:.35,t:d,age:0,onGround:false});
+    burst(c.x+.5,c.y+.5,avgColor(t),10); sfx(120+Math.random()*60,.06,'triangle');
+    mining.t=0;
+    // sand falls
+    settleSand(c.x,c.y-1);
+  }
+}
+function settleSand(x,y){ while(get(x,y)===B.SAND && get(x,y+1)===B.AIR){ let yy=y; while(get(x,yy+1)===B.AIR) yy++; set(x,y,B.AIR); set(x,yy,B.SAND); y--; } }
+const colorCache={};
+function avgColor(t){ if(colorCache[t]) return colorCache[t]; const g=tex[t].getContext('2d').getImageData(0,0,16,16).data; let r=0,gg=0,b=0,n=0; for(let i=0;i<g.length;i+=4){ if(g[i+3]<50) continue; r+=g[i];gg+=g[i+1];b+=g[i+2];n++; } return colorCache[t]=`rgb(${r/n|0},${gg/n|0},${b/n|0})`; }
+function burst(x,y,col,n){ for(let i=0;i<n;i++) particles.push({x,y,vx:(Math.random()-.5)*6,vy:-Math.random()*6,life:.5+Math.random()*.4,col}); }
+
+// ================== AUDIO ==================
+let actx=null;
+function sfx(f,d,type){ try{ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); const o=actx.createOscillator(), g=actx.createGain(); o.type=type; o.frequency.value=f; g.gain.setValueAtTime(.06,actx.currentTime); g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+d); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime+d); }catch(e){} }
+
+// ================== TIME / MOBS ==================
+let time=DAY_LEN*0.3; // start morning
+function dayFactor(){ const p=(time%DAY_LEN)/DAY_LEN; return Math.max(0,Math.min(1, Math.sin(p*Math.PI*2)*1.6+0.5)); }
+function isNight(){ return dayFactor()<0.25; }
+function spawnMobs(dt){
+  if(!isNight() || mobs.length>=6) return;
+  if(Math.random()<dt*0.25){
+    const side=Math.random()<.5?-1:1; const x=Math.floor(player.x+side*(14+Math.random()*8));
+    if(x<2||x>W-2) return;
+    for(let y=5;y<H-2;y++){ if(solid(get(x,y))){ if(get(x,y-1)===B.AIR&&get(x,y-2)===B.AIR) mobs.push({x:x+.5,y:y,vx:0,vy:0,w:.7,h:1.8,hp:20,onGround:false,flash:0,hitCd:0,atk:0}); break; } }
+  }
+}
+function updateMobs(dt){
+  for(const m of mobs){
+    const dir=Math.sign(player.x-m.x); const dist=Math.abs(player.x-m.x);
+    if(m.flash>0) m.flash-=dt; if(m.hitCd>0) m.hitCd-=dt; m.atk-=dt;
+    const target= dist>.6 ? dir*2.6 : 0;
+    m.vx += (target-m.vx)*Math.min(1,dt*6);
+    const before=m.x; physics(m,dt);
+    if(m.onGround && Math.abs(m.x-before)<.001 && target!==0) m.vy=-11;
+    if(dist<.9 && Math.abs(player.y-m.y)<1.5 && m.atk<=0){ damage(3,dir); m.atk=1; }
+    // burn in daylight
+    if(!isNight() && light && light[idx(Math.floor(m.x),Math.max(0,Math.floor(m.y-1)))]>=13){ m.hp-=dt*8; if(Math.random()<.2) burst(m.x,m.y-1.5,'#ff8a1f',1); }
+  }
+  mobs=mobs.filter(m=>{ if(m.hp<=0){burst(m.x,m.y-1,'#3c7a3c',10);return false;} return Math.abs(m.x-player.x)<50; });
+}
+function damage(n,dir){ if(player.inv>0) return; player.hp-=n; player.inv=.6; player.vx=dir*8; player.vy=-6; sfx(90,.15,'sawtooth'); updateHearts(); if(player.hp<=0) respawn(); }
+let spawnPoint={x:0,y:0};
+function respawn(){ player.hp=20; player.x=spawnPoint.x; player.y=spawnPoint.y; player.vx=player.vy=0; toast('Bạn đã chết. Hồi sinh tại điểm xuất phát'); updateHearts(); }
+
+// ================== UPDATE ==================
+function update(dt){
+  time+=dt;
+  const left=keys.KeyA||keys.ArrowLeft, right=keys.KeyD||keys.ArrowRight, jump=keys.Space||keys.KeyW||keys.ArrowUp;
+  const tv=(right?1:0)-(left?1:0);
+  if(tv) player.face=tv;
+  player.vx += (tv*SPEED - player.vx)*Math.min(1,dt*(player.onGround?14:6));
+  if(jump){ if(player.onGround) { player.vy=-JUMP; } else if(inWater(player)) player.vy=-4; }
+  const wasGround=player.onGround; const vyBefore=player.vy;
+  physics(player,dt);
+  if(!wasGround && player.onGround && vyBefore>22 && !inWater(player)) damage(Math.floor((vyBefore-20)/2),0);
+  if(player.inv>0) player.inv-=dt;
+  if(Math.abs(player.vx)>.3 && player.onGround) player.walk+=dt*Math.abs(player.vx)*2.2; else player.walk*=.8;
+  if(player.y>H+5) respawn();
+
+  updateMining(dt);
+  // drops
+  for(const d of drops){ d.age+=dt; const dx=player.x-d.x, dy=(player.y-.8)-d.y, dd=Math.hypot(dx,dy);
+    if(d.age>.4 && dd<3){ d.x+=dx*dt*10; d.y+=dy*dt*10; d.vy=0; } else physics(d,dt);
+    if(d.age>.4 && dd<.8){ inventory[d.t]=(inventory[d.t]||0)+1; d.dead=true; renderHotbar(); sfx(660,.04,'sine'); } }
+  drops=drops.filter(d=>!d.dead && d.age<300);
+  for(const p of particles){ p.vy+=20*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.life-=dt; } particles=particles.filter(p=>p.life>0);
+  spawnMobs(dt); updateMobs(dt);
+  if(lightDirty) computeLight();
+  // regen
+  regenT+=dt; if(regenT>4){ regenT=0; if(player.hp<20){player.hp++; updateHearts();} }
+}
+let regenT=0;
+
+// ================== RENDER ==================
+function lerpCol(a,b,t){ return a.map((v,i)=>Math.round(v+(b[i]-v)*t)); }
+function render(){
+  const vw=cv.width/scale, vh=cv.height/scale;
+  const tx=player.x*TILE-vw/2, ty=(player.y-1)*TILE-vh/2;
+  camX+= (tx-camX)*.15; camY+=(ty-camY)*.15;
+  camX=Math.max(0,Math.min(W*TILE-vw,camX)); camY=Math.max(-TILE*10,Math.min(H*TILE-vh,camY));
+  const df=dayFactor();
+  const top=lerpCol([12,14,36],[110,177,255],df), bot=lerpCol([30,30,60],[190,225,255],df);
+  ctx.setTransform(1,0,0,1,0,0);
+  const gr=ctx.createLinearGradient(0,0,0,cv.height); gr.addColorStop(0,`rgb(${top})`); gr.addColorStop(1,`rgb(${bot})`); ctx.fillStyle=gr; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.setTransform(scale,0,0,scale,0,0);
+  // sun / moon
+  const p=(time%DAY_LEN)/DAY_LEN; const ang=p*Math.PI*2;
+  const sx=vw/2+Math.cos(ang-Math.PI/2)*-vw*.42, sy=vh*.75 - Math.sin(ang)*vh*.6;
+  ctx.fillStyle='#fff6b0'; ctx.fillRect(sx-22,sy-22,44,44);
+  const mx=vw/2+Math.cos(ang+Math.PI/2)*-vw*.42, my=vh*.75 + Math.sin(ang)*vh*.6;
+  ctx.fillStyle='#dfe6f0'; ctx.fillRect(mx-16,my-16,32,32); ctx.fillStyle='#b8c0cc'; ctx.fillRect(mx-6,my-8,7,7);
+  // stars
+  if(df<.5){ ctx.fillStyle=`rgba(255,255,255,${(.5-df)*1.6})`; const r=mulberry(5); for(let i=0;i<80;i++) ctx.fillRect(r()*vw, r()*vh*.6, 2,2); }
+  // clouds (parallax)
+  ctx.fillStyle=`rgba(255,255,255,${.35+df*.45})`; const cr=mulberry(11);
+  for(let i=0;i<14;i++){ const bx=(cr()*W*TILE*0.5 + time*8)%(W*TILE*0.5) - camX*0.5; const by=40+cr()*120 - camY*0.2; ctx.fillRect(bx,by,90+cr()*90,22); ctx.fillRect(bx+20,by-12,50,14); }
+
+  ctx.translate(-Math.floor(camX),-Math.floor(camY));
+  const x0=Math.max(0,Math.floor(camX/TILE)), x1=Math.min(W-1,Math.ceil((camX+vw)/TILE));
+  const y0=Math.max(0,Math.floor(camY/TILE)), y1=Math.min(H-1,Math.ceil((camY+vh)/TILE));
+  const ambient=0.18+df*0.82;
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+    const t=world[idx(x,y)], bgt=bgWorld[idx(x,y)];
+    const L=light? light[idx(x,y)] : 15;
+    const skyL=Math.min(L,15)/15;
+    if((t===B.AIR || INFO[t]?.transparent || INFO[t]?.bg) && bgt){ ctx.drawImage(tex[bgt],x*TILE,y*TILE,TILE,TILE); ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(x*TILE,y*TILE,TILE,TILE); }
+    if(t!==B.AIR) ctx.drawImage(tex[t],x*TILE,y*TILE,TILE,TILE);
+    // darkness
+    if(t===B.AIR && !bgt) continue;
+    let b = Math.max(Math.pow(skyL,0.7)*ambient, torchLight(x,y));
+    const dark=1-Math.min(1,b);
+    if(dark>0.02){ ctx.fillStyle=`rgba(0,0,8,${dark*0.93})`; ctx.fillRect(x*TILE,y*TILE,TILE,TILE); }
+  }
+  // mining crack + cursor
+  const c=cursorTile();
+  if(mouse.left && mining.t>0 && get(mining.x,mining.y)!==B.AIR){ const s=Math.min(5,Math.floor(mining.t/INFO[get(mining.x,mining.y)].hard*6)); ctx.drawImage(crackTex[s],mining.x*TILE,mining.y*TILE,TILE,TILE); }
+  if(!isTouch || touchHold!==null){ ctx.strokeStyle= inReach(c.x,c.y)?'rgba(255,255,255,.85)':'rgba(255,80,80,.5)'; ctx.lineWidth=2; ctx.strokeRect(c.x*TILE+1,c.y*TILE+1,TILE-2,TILE-2); }
+  // drops
+  for(const d of drops){ const bob=Math.sin(d.age*4)*3; ctx.drawImage(tex[d.t],d.x*TILE-7,(d.y-.4)*TILE-7+bob,14,14); }
+  // mobs
+  for(const m of mobs) drawZombie(m);
+  drawPlayer();
+  for(const p2 of particles){ ctx.fillStyle=p2.col; ctx.fillRect(p2.x*TILE-2,p2.y*TILE-2,4,4); }
+  ctx.setTransform(1,0,0,1,0,0);
+  if(player.inv>.4){ ctx.fillStyle='rgba(255,0,0,.18)'; ctx.fillRect(0,0,cv.width,cv.height); }
+}
+function torchLight(x,y){ return blockLight? blockLight[idx(x,y)]/14 : 0; }
+function drawHumanoid(e,skin,shirt,pants,face,armsForward){
+  const px=e.x*TILE, py=e.y*TILE; const sw=Math.sin(e.walk||0)*0.6;
+    ctx.save(); ctx.translate(px,py);
+  const lim=(x,y,w,h,ang,col)=>{ ctx.save(); ctx.translate(x,y); ctx.rotate(ang); ctx.fillStyle=col; ctx.fillRect(-w/2,0,w,h); ctx.restore(); };
+  lim(-3,-26,7,26,sw,shade(pants,-20)); lim(3,-26,7,26,-sw,pants);
+  ctx.fillStyle=shirt; ctx.fillRect(-7,-46,14,21);
+  if(armsForward){ lim(0,-44,6,20,-Math.PI/2*face+sw*.2,skin); }
+  else { lim(0,-44,6,20,-sw,skin); }
+  ctx.fillStyle=skin; ctx.fillRect(-8,-62,16,16);
+  ctx.fillStyle='#1a1a1a'; ctx.fillRect(face>0?2:-6,-56,4,3);
+  if(!armsForward){ ctx.fillStyle='#4a2f1a'; ctx.fillRect(-8,-62,16,5); }
+  ctx.restore();
+}
+function drawPlayer(){ const e=player; if(player.inv>0 && Math.floor(player.inv*20)%2) return; drawHumanoid({...e,walk:e.walk},'#c99a74','#2f9ec4','#3b3f9a',e.face,false); }
+function drawZombie(m){ m.walk=(m.walk||0)+Math.abs(m.vx)*.05; drawHumanoid(m, m.flash>0?'#ff6b6b':'#4f8c3a','#2c8a8a','#3b3f9a',Math.sign(player.x-m.x)||1,true); }
+
+// ================== UI ==================
+const hotbarEl=document.getElementById('hotbar');
+function renderHotbar(){
+  hotbarEl.innerHTML='';
+  hotbarTypes.forEach((t,i)=>{ const s=document.createElement('div'); s.className='slot'+(i===selected?' sel':''); s.title=INFO[t].name;
+    const c=document.createElement('canvas'); c.width=c.height=16; c.getContext('2d').drawImage(tex[t],0,0); if(!(inventory[t]>0)) c.style.opacity=.3; s.appendChild(c);
+    const n=document.createElement('span'); n.className='n'; n.textContent=inventory[t]||''; s.appendChild(n);
+    const k=document.createElement('span'); k.className='k'; k.textContent=i+1; s.appendChild(k);
+    s.addEventListener('pointerdown',e=>{ e.stopPropagation(); selected=i; renderHotbar(); });
+    hotbarEl.appendChild(s); });
+}
+function updateHearts(){ let s=''; for(let i=0;i<10;i++){ const v=player.hp-i*2; s+= v>=2?'♥':(v===1?'♡':'·'); } document.getElementById('hearts').textContent=s; }
+let toastT; function toast(m){ const el=document.getElementById('toast'); el.textContent=m; el.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove('show'),1800); }
+function updateInfo(){ const ores=[B.COAL,B.IRON,B.GOLD,B.DIAMOND].map(t=>`${INFO[t].name}:${inventory[t]||0}`).join(' ');
+  document.getElementById('info').textContent= isTouch ? `${isNight()?'Đêm':'Ngày'} · ${INFO[hotbarTypes[selected]].name} · KC:${inventory[B.DIAMOND]||0}` : `${isNight()?'Đêm':'Ngày'} · X:${Math.floor(player.x)} Y:${Math.floor(player.y)} · ${INFO[hotbarTypes[selected]].name} · ${ores}`; }
+
+// ================== SAVE / LOAD ==================
+const SAVE_KEY='minicraft2d_save_v1';
+function b64(u8){ let s=''; for(let i=0;i<u8.length;i+=8192) s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192)); return btoa(s); }
+function unb64(s){ const b=atob(s); const u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+function save(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify({seed,world:b64(world),bg:b64(bgWorld),px:player.x,py:player.y,hp:player.hp,inv:inventory,time,spawn:spawnPoint})); toast('Đã lưu thế giới'); }catch(e){ toast('Không thể lưu'); } }
+function load(){ try{ const d=JSON.parse(localStorage.getItem(SAVE_KEY)); if(!d) return false; seed=d.seed; world=unb64(d.world); bgWorld=unb64(d.bg); player.x=d.px; player.y=d.py; player.hp=d.hp; Object.assign(inventory,d.inv); time=d.time; spawnPoint=d.spawn; lightDirty=true; return true; }catch(e){ return false; } }
+function newWorld(){
+  for(const k in inventory) delete inventory[k];
+  const h=generate((Math.random()*1e9)|0);
+  let sx=Math.floor(W/2); while(get(sx,h[sx])===B.WATER||get(sx,h[sx]-1)===B.WATER) sx++;
+  player.x=sx+.5; player.y=h[sx]; player.hp=20; spawnPoint={x:player.x,y:player.y-1};
+  mobs=[]; drops=[]; time=DAY_LEN*0.3;
+  inventory[B.TORCH]=8; inventory[B.PLANK]=16;
+  lightDirty=true; camX=player.x*TILE-cv.width/scale/2; camY=player.y*TILE-cv.height/scale/2;
+}
+setInterval(()=>{ if(running) save(); },60000);
+document.getElementById('saveBtn').onclick=save;
+
+// ================== MENU / LOOP ==================
+let running=false;
+const overlay=document.getElementById('overlay');
+function toggleMenu(){ running=!running; overlay.classList.toggle('hide',running); if(!running) save(); }
+document.getElementById('menuBtn').onclick=()=>{ if(running) toggleMenu(); };
+document.getElementById('playBtn').onclick=()=>{ if(!world){ if(!load()) newWorld(); } running=true; overlay.classList.add('hide'); renderHotbar(); updateHearts(); };
+document.getElementById('newBtn').onclick=()=>{ newWorld(); running=true; overlay.classList.add('hide'); renderHotbar(); updateHearts(); };
+if(!localStorage.getItem(SAVE_KEY)) document.getElementById('playBtn').textContent='Bắt đầu';
+
+// boot with a world behind the menu
+if(!load()) newWorld();
+renderHotbar(); updateHearts(); computeLight();
+
+let last=performance.now(), acc=0;
+function loop(now){
+  let dt=Math.min(.1,(now-last)/1000); last=now;
+  if(running){ acc+=dt; while(acc>=1/60){ update(1/60); acc-=1/60; } }
+  render(); updateInfo();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__game={player,inventory,get,B,mobs:()=>mobs};
+</script>
+</body>
+</html>
